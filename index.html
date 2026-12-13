@@ -53,7 +53,7 @@ const T = {
     consentBody: `<p>この調査は、動物の鳴き声を表すことば（オノマトペ）が言語によってどう違うかを調べる卒業研究のために行います。</p>
       <p>所要時間は約10分です。調査の中で、あなたの声を録音します。録音と回答は研究の目的にのみ使い、名前など個人が特定できる情報と結びつけて公開することはありません。</p>
       <p>参加は自由です。途中でやめても不利益はありません。回答後に取り消したい場合は、終了画面に表示される参加者IDを添えて下記までご連絡ください。</p>
-      <p>連絡先：【上村亮太郎・早稲田大学政治経済学部政治学科４年・kamimura.waseda@gmail.com】</p>`,
+      <p>連絡先：【氏名・所属・メールアドレスを書いてください】</p>`,
     agree: '上記の説明を読み、調査への参加と声の録音に同意します。',
     next: '次へ', start: 'はじめる', finish: '送信して終了',
     infoTitle: 'あなたについて',
@@ -85,7 +85,7 @@ const T = {
     consentBody: `<p>本调查用于一项毕业研究，目的是了解表示动物叫声的拟声词在不同语言中有何差异。</p>
       <p>完成调查约需10分钟。调查过程中将录下您的声音。录音和回答仅用于研究，不会与姓名等可识别个人身份的信息一起公开。</p>
       <p>参与完全自愿，中途退出不会带来任何不利影响。如回答后希望撤回，请附上结束页面显示的参与者编号，与下方联系人联系。</p>
-      <p>联系方式：【上村亮太郎、早稻田大学政治经济学院大四学生、kamimura.waseda@gmail.com】</p>`,
+      <p>联系方式：【请填写姓名、所属单位和电子邮箱】</p>`,
     agree: '我已阅读上述说明，同意参加调查并录音。',
     next: '下一步', start: '开始', finish: '提交并结束',
     infoTitle: '关于您',
@@ -117,7 +117,7 @@ const T = {
     consentBody: `<p>This survey is part of an undergraduate thesis on how words for animal sounds (onomatopoeia) differ across languages.</p>
       <p>It takes about 10 minutes. Your voice will be recorded during the survey. Recordings and answers will be used for research only and will never be published together with your name or any other identifying information.</p>
       <p>Taking part is voluntary, and you may stop at any time without any disadvantage. If you want to withdraw your answers afterwards, contact the address below with the participant ID shown on the final page.</p>
-      <p>Contact: [Ryotaro Kamimura,Senior, School of Political Science and Economics, Waseda University, kamimura.waseda@gmail.com]</p>`,
+      <p>Contact: [write your name, affiliation and email address]</p>`,
     agree: 'I have read the information above and agree to take part and to be recorded.',
     next: 'Next', start: 'Start', finish: 'Submit and finish',
     infoTitle: 'About you',
@@ -175,14 +175,28 @@ function blobToBase64(b) {
 // ===== 録音 =====
 async function ensureMic() {
   if (S.micOk !== null) return S.micOk;
-  try { S.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); S.micOk = !!window.MediaRecorder; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  try { S.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); S.micOk = !!AC; }
   catch (e) { S.micOk = false; }
   return S.micOk;
 }
-function pickMime() {
-  const c = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-  for (const m of c) if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m;
-  return '';
+// 録音は WAV（どのブラウザでも再生でき、Praat でそのまま開ける形式）で作る
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function encodeWav(chunks, rate) {
+  let n = 0; chunks.forEach(c => n += c.length);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, x) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, n * 2, true);
+  let o = 44;
+  chunks.forEach(c => { for (let i = 0; i < c.length; i++, o += 2) { const x = Math.max(-1, Math.min(1, c[i])); v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7FFF, true); } });
+  return new Blob([buf], { type: 'audio/wav' });
 }
 function recorder() {
   const st = { blob: null };
@@ -191,21 +205,27 @@ function recorder() {
   const box = el('div');
   const show = b => { st.blob = b; audio.src = URL.createObjectURL(b); audio.hidden = false; };
   if (S.micOk) {
-    let mr = null, chunks = [], timer = null;
+    let rec = null, timer = null;
     const btn = el('button', { type: 'button' }, t('rec'));
-    btn.onclick = () => {
-      if (mr && mr.state === 'recording') { mr.stop(); return; }
-      chunks = [];
-      const mime = pickMime();
-      mr = mime ? new MediaRecorder(S.stream, { mimeType: mime }) : new MediaRecorder(S.stream);
-      mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-      mr.onstop = () => {
-        clearTimeout(timer);
-        show(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }));
-        btn.textContent = t('rerec'); btn.classList.remove('recording'); status.textContent = t('recDone');
-      };
-      mr.start();
-      timer = setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, MAX_REC_SECONDS * 1000);
+    const stop = () => {
+      if (!rec) return;
+      clearTimeout(timer);
+      rec.src.disconnect(); rec.proc.disconnect();
+      const r = rec; rec = null;
+      show(encodeWav(r.chunks, r.rate));
+      btn.textContent = t('rerec'); btn.classList.remove('recording'); status.textContent = t('recDone');
+    };
+    btn.onclick = async () => {
+      if (rec) { stop(); return; }
+      const ctx = getCtx();
+      if (ctx.state !== 'running') await ctx.resume();
+      const src = ctx.createMediaStreamSource(S.stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      rec = { src, proc, chunks: [], rate: ctx.sampleRate };
+      const mine = rec;
+      proc.onaudioprocess = e => { mine.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+      src.connect(proc); proc.connect(ctx.destination);
+      timer = setTimeout(stop, MAX_REC_SECONDS * 1000);
       btn.textContent = t('stop'); btn.classList.add('recording'); status.textContent = t('recording');
     };
     box.append(el('div', { class: 'row' }, btn), status, audio);
@@ -303,7 +323,7 @@ function screenIntroA() {
 }
 
 function screenIntroB() {
-  ANIMALS.forEach(a => { if (!S.stimCache[a.file]) { const au = new Audio('sounds/' + a.file); au.preload = 'auto'; S.stimCache[a.file] = au; } });
+  ANIMALS.forEach(a => { if (!S.stimCache[a.file]) { const au = new Audio('sounds1/' + a.file); au.preload = 'auto'; S.stimCache[a.file] = au; } });
   render(el('h1', {}, t('bTitle')), el('p', {}, t('bBody')),
     el('div', { class: 'actions' }, el('button', { class: 'primary', onclick: next }, t('start'))));
 }
@@ -319,7 +339,7 @@ async function screenTrial(part, animal, n) {
 
   let stimNode = [];
   if (part === 2) {
-    const player = el('audio', { preload: 'auto', src: 'sounds/' + animal.file });
+    const player = el('audio', { preload: 'auto', src: 'sounds1/' + animal.file });
     player.addEventListener('play', () => { plays++; });
     const playBtn = el('button', { type: 'button', onclick: () => { player.currentTime = 0; player.play(); } }, t('play'));
     stimNode = [el('div', { class: 'row' }, playBtn), player];
