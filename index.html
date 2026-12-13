@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --accent: #2f6f5e; --bg: #f7f6f2; --line: #d9d6cc; --err: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: #222; font: 16px/1.7 -apple-system, "Hiragino Sans", "PingFang SC", "Noto Sans JP", "Noto Sans SC", sans-serif; }
+  #app { max-width: 640px; margin: 0 auto; padding: 24px 18px 60px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  h1 { font-size: 1.35rem; margin: 0 0 12px; }
+  h2 { font-size: 1.15rem; margin: 0 0 10px; }
+  .progress { font-size: .85rem; color: #666; margin-bottom: 8px; }
+  .bar { height: 6px; background: #e6e3da; border-radius: 3px; margin-bottom: 18px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; }
+  input[type=text], input[type=number], select { width: 100%; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  button { font: inherit; padding: 12px 20px; border-radius: 10px; border: 1px solid var(--accent); background: #fff; color: var(--accent); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.recording { background: var(--err); border-color: var(--err); color: #fff; }
+  .langs button { display: block; width: 100%; margin: 10px 0; font-size: 1.1rem; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .actions { margin-top: 24px; display: flex; justify-content: flex-end; }
+  .note { font-size: .9rem; color: #555; }
+  .error { color: var(--err); font-size: .95rem; margin-top: 12px; min-height: 1.2em; }
+  .consent { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fbfaf7; font-size: .95rem; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
+  .animal { font-size: 1.6rem; font-weight: 700; color: var(--accent); margin: 6px 0 4px; }
+  audio { width: 100%; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="app"><div class="card">Loading…</div></div>
+
+<script>
+// ===== 設定：Apps Script のウェブアプリURL（…/exec で終わるもの）を貼る =====
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyXe9DOTDC5fWd7-pdyxf6gFQWYwtzaPwpDFh6cxK87j_ivEGdPUrc0S42jL5zgQL1Jgg/exec';
+
+// ===== 設定：動物と音源ファイル名（sounds フォルダ内のファイル名と一致させる） =====
+const ANIMALS = [
+  { id: 'cow',     file: 'cow.mp3',     name: { ja: '牛',               zh: '牛',   en: 'cow' } },
+  { id: 'sheep',   file: 'sheep.mp3',   name: { ja: '羊',               zh: '羊',   en: 'sheep' } },
+  { id: 'pig',     file: 'pig.mp3',     name: { ja: '豚',               zh: '猪',   en: 'pig' } },
+  { id: 'rooster', file: 'rooster.mp3', name: { ja: 'ニワトリ（おんどり）', zh: '公鸡', en: 'rooster' } },
+];
+const MAX_REC_SECONDS = 15;
+
+// ===== 文言（3言語） =====
+const T = {
+  ja: {
+    consentTitle: '研究へのご協力のお願い',
+    consentBody: `<p>この調査は、動物の鳴き声を表すことば（オノマトペ）が言語によってどう違うかを調べる卒業研究のために行います。</p>
+      <p>所要時間は約10分です。調査の中で、あなたの声を録音します。録音と回答は研究の目的にのみ使い、名前など個人が特定できる情報と結びつけて公開することはありません。</p>
+      <p>参加は自由です。途中でやめても不利益はありません。回答後に取り消したい場合は、終了画面に表示される参加者IDを添えて下記までご連絡ください。</p>
+      <p>連絡先：【上村亮太郎・早稲田大学政治経済学部政治学科４年・kamimura.waseda@gmail.com】</p>`,
+    agree: '上記の説明を読み、調査への参加と声の録音に同意します。',
+    next: '次へ', start: 'はじめる', finish: '送信して終了',
+    infoTitle: 'あなたについて',
+    age: '年齢', gender: '性別', genderOpts: ['女性', '男性', 'その他', '答えない'],
+    region: '出身地（都道府県）', dialect: '話す方言（あれば）',
+    otherLangs: '日本語以外に学んだ言語と期間（例：英語 10年）',
+    japanStay: '',
+    micTitle: 'マイクの確認',
+    micBody: '「録音」を押して何か話し、「停止」を押してください。再生して自分の声が聞こえれば準備完了です。静かな場所で回答してください。',
+    rec: '● 録音', stop: '■ 停止', rerec: '● 録音し直す',
+    recording: '録音中…（最長15秒）', recDone: '録音できました。再生して確認できます。',
+    noMic: 'このブラウザではその場で録音できません。スマートフォンの録音アプリなどで録音し、ファイルを選んでください。',
+    aTitle: 'パート1：ことばで答える',
+    aBody: 'これから動物の名前が表示されます。その動物の鳴き声を、ふだん日本語でどう言うかを答えてください。まだ実際の鳴き声は流れません。',
+    aPrompt: n => `${n}の鳴き声を、日本語でどう表しますか？`,
+    bTitle: 'パート2：聞いて答える',
+    bBody: '今度は実際の動物の鳴き声を聞いてもらいます。聞こえたとおりに、日本語の音でまねしてください。何度聞いてもかまいません。',
+    bPrompt: n => `${n}の鳴き声を聞いて、聞こえたとおりに日本語の音でまねしてください。`,
+    play: '▶ 鳴き声を聞く',
+    typeLabel: '① 文字で書いてください', sayLabel: '② 声に出して録音してください',
+    needConsent: '同意にチェックを入れてください。', needAge: '年齢を入力してください。',
+    needText: '文字の回答を入力してください。', needAudio: '録音をしてください。', needPlay: '先に鳴き声を聞いてください。',
+    saving: '保存中…', loading: '読み込み中…', saveError: '保存できませんでした。通信状況を確認して、もう一度「次へ」を押してください。',
+    doneTitle: 'ご協力ありがとうございました',
+    doneBody: id => `回答はすべて保存されました。このページを閉じてかまいません。<br>参加者ID：<b>${id}</b>`,
+  },
+  zh: {
+    consentTitle: '研究参与邀请',
+    consentBody: `<p>本调查用于一项毕业研究，目的是了解表示动物叫声的拟声词在不同语言中有何差异。</p>
+      <p>完成调查约需10分钟。调查过程中将录下您的声音。录音和回答仅用于研究，不会与姓名等可识别个人身份的信息一起公开。</p>
+      <p>参与完全自愿，中途退出不会带来任何不利影响。如回答后希望撤回，请附上结束页面显示的参与者编号，与下方联系人联系。</p>
+      <p>联系方式：【上村亮太郎、早稻田大学政治经济学院大四学生、kamimura.waseda@gmail.com】</p>`,
+    agree: '我已阅读上述说明，同意参加调查并录音。',
+    next: '下一步', start: '开始', finish: '提交并结束',
+    infoTitle: '关于您',
+    age: '年龄', gender: '性别', genderOpts: ['女', '男', '其他', '不愿回答'],
+    region: '出生地（省份、城市）', dialect: '母语方言（例：普通话、粤语、闽南语）',
+    otherLangs: '除中文外学过的语言及时长（例：英语 10年、日语 2年）',
+    japanStay: '在日本居住的时间（例：1年半；没有请填"无"）',
+    micTitle: '麦克风测试',
+    micBody: '请点击"录音"说几句话，然后点击"停止"。播放时能听到自己的声音即可。请在安静的地方作答。',
+    rec: '● 录音', stop: '■ 停止', rerec: '● 重新录音',
+    recording: '录音中…（最长15秒）', recDone: '录音完成，可以播放确认。',
+    noMic: '此浏览器无法直接录音。请用手机录音应用等录好后选择文件上传。',
+    aTitle: '第一部分：用词语回答',
+    aBody: '接下来会显示动物的名称。请回答您平时用中文怎么说这种动物的叫声。此部分不会播放真实的叫声。',
+    aPrompt: n => `${n}的叫声，用中文怎么说？`,
+    bTitle: '第二部分：听后回答',
+    bBody: '现在请听真实的动物叫声，并按照您听到的样子，用中文的音模仿出来。可以反复听。',
+    bPrompt: n => `请听${n}的叫声，按照您听到的样子，用中文的音模仿出来。`,
+    play: '▶ 播放叫声',
+    typeLabel: '① 请用文字写下来（汉字或拼音）', sayLabel: '② 请大声说出来并录音',
+    needConsent: '请勾选同意。', needAge: '请填写年龄。',
+    needText: '请填写文字回答。', needAudio: '请录音。', needPlay: '请先播放叫声。',
+    saving: '保存中…', loading: '加载中…', saveError: '保存失败。请检查网络后再次点击"下一步"。',
+    doneTitle: '非常感谢您的参与',
+    doneBody: id => `所有回答已保存，您可以关闭此页面。<br>参与者编号：<b>${id}</b>`,
+  },
+  en: {
+    consentTitle: 'Invitation to take part in a study',
+    consentBody: `<p>This survey is part of an undergraduate thesis on how words for animal sounds (onomatopoeia) differ across languages.</p>
+      <p>It takes about 10 minutes. Your voice will be recorded during the survey. Recordings and answers will be used for research only and will never be published together with your name or any other identifying information.</p>
+      <p>Taking part is voluntary, and you may stop at any time without any disadvantage. If you want to withdraw your answers afterwards, contact the address below with the participant ID shown on the final page.</p>
+      <p>Contact: [Ryotaro Kamimura,Senior, School of Political Science and Economics, Waseda University, kamimura.waseda@gmail.com]</p>`,
+    agree: 'I have read the information above and agree to take part and to be recorded.',
+    next: 'Next', start: 'Start', finish: 'Submit and finish',
+    infoTitle: 'About you',
+    age: 'Age', gender: 'Gender', genderOpts: ['Female', 'Male', 'Other', 'Prefer not to say'],
+    region: 'Where you grew up (country, state/region)', dialect: 'Variety of English you speak (e.g. American, British, Australian)',
+    otherLangs: 'Other languages you have studied and for how long (e.g. Japanese, 2 years)',
+    japanStay: 'How long you have lived in Japan (e.g. 1.5 years; write "none" if never)',
+    micTitle: 'Microphone check',
+    micBody: 'Press "Record", say something, then press "Stop". If you can hear yourself on playback, you are ready. Please answer in a quiet place.',
+    rec: '● Record', stop: '■ Stop', rerec: '● Record again',
+    recording: 'Recording… (max 15 seconds)', recDone: 'Recorded. You can play it back to check.',
+    noMic: 'This browser cannot record directly. Please record with a voice recorder app and choose the file.',
+    aTitle: 'Part 1: Answer with words',
+    aBody: 'You will see the name of an animal. Tell us how you would normally say the sound it makes in English. No real animal sounds are played in this part.',
+    aPrompt: n => `What sound does a ${n} make in English?`,
+    bTitle: 'Part 2: Listen and answer',
+    bBody: 'Now you will hear real animal sounds. Imitate each one using English sounds, the way you hear it. You can listen as many times as you like.',
+    bPrompt: n => `Listen to the ${n} and imitate the sound using English sounds, the way you hear it.`,
+    play: '▶ Play the sound',
+    typeLabel: '1. Write it down', sayLabel: '2. Say it aloud and record it',
+    needConsent: 'Please tick the consent box.', needAge: 'Please enter your age.',
+    needText: 'Please type your answer.', needAudio: 'Please make a recording.', needPlay: 'Please play the sound first.',
+    saving: 'Saving…', loading: 'Loading…', saveError: 'Could not save. Please check your connection and press "Next" again.',
+    doneTitle: 'Thank you for taking part',
+    doneBody: id => `All your answers have been saved. You can close this page.<br>Participant ID: <b>${id}</b>`,
+  },
+};
+
+// ===== 状態 =====
+const S = { lang: null, pid: null, steps: [], i: 0, stream: null, micOk: null, stimCache: {} };
+const t = k => T[S.lang][k];
+const app = document.getElementById('app');
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    if (k === 'html') e.innerHTML = attrs[k];
+    else if (k.startsWith('on')) e[k] = attrs[k];
+    else e.setAttribute(k, attrs[k]);
+  }
+  kids.flat(Infinity).forEach(c => e.append(c instanceof Node ? c : document.createTextNode(c)));
+  return e;
+}
+async function call(fn, arg) {
+  const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, arg }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error);
+  return j.result;
+}
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function blobToBase64(b) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
+}
+
+// ===== 録音 =====
+async function ensureMic() {
+  if (S.micOk !== null) return S.micOk;
+  try { S.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); S.micOk = !!window.MediaRecorder; }
+  catch (e) { S.micOk = false; }
+  return S.micOk;
+}
+function pickMime() {
+  const c = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+  for (const m of c) if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+}
+function recorder() {
+  const st = { blob: null };
+  const status = el('div', { class: 'note' });
+  const audio = el('audio', { controls: '' }); audio.hidden = true;
+  const box = el('div');
+  const show = b => { st.blob = b; audio.src = URL.createObjectURL(b); audio.hidden = false; };
+  if (S.micOk) {
+    let mr = null, chunks = [], timer = null;
+    const btn = el('button', { type: 'button' }, t('rec'));
+    btn.onclick = () => {
+      if (mr && mr.state === 'recording') { mr.stop(); return; }
+      chunks = [];
+      const mime = pickMime();
+      mr = mime ? new MediaRecorder(S.stream, { mimeType: mime }) : new MediaRecorder(S.stream);
+      mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      mr.onstop = () => {
+        clearTimeout(timer);
+        show(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }));
+        btn.textContent = t('rerec'); btn.classList.remove('recording'); status.textContent = t('recDone');
+      };
+      mr.start();
+      timer = setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, MAX_REC_SECONDS * 1000);
+      btn.textContent = t('stop'); btn.classList.add('recording'); status.textContent = t('recording');
+    };
+    box.append(el('div', { class: 'row' }, btn), status, audio);
+  } else {
+    const inp = el('input', { type: 'file', accept: 'audio/' + '*', capture: '' });
+    inp.onchange = () => { if (inp.files[0]) show(inp.files[0]); };
+    box.append(el('div', { class: 'note' }, t('noMic')), inp, audio);
+  }
+  st.node = box;
+  return st;
+}
+
+// ===== 画面 =====
+function render(...nodes) { app.innerHTML = ''; app.append(el('div', { class: 'card' }, ...nodes)); window.scrollTo(0, 0); }
+function next() { S.i++; S.steps[S.i](); }
+function progressBar(n, total) {
+  return [el('div', { class: 'progress' }, `${n} / ${total}`), el('div', { class: 'bar' }, el('div', { style: `width:${Math.round(n / total * 100)}%` }))];
+}
+
+function screenLang() {
+  render(
+    el('h1', {}, '言語を選んでください / 请选择语言 / Choose your language'),
+    el('p', { class: 'note' }, 'あなたの母語を選んでください。 / 请选择您的母语。 / Please choose your native language.'),
+    el('div', { class: 'langs' },
+      el('button', { onclick: () => begin('ja') }, '日本語'),
+      el('button', { onclick: () => begin('zh') }, '中文（普通话）'),
+      el('button', { onclick: () => begin('en') }, 'English'))
+  );
+}
+
+function begin(lang) {
+  S.lang = lang;
+  S.pid = 'P' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+  const orderB = shuffle(ANIMALS);
+  S.steps = [screenLang, screenConsent, screenInfo, screenMic, screenIntroA];
+  ANIMALS.forEach((a, k) => S.steps.push(() => screenTrial(1, a, k + 1)));
+  S.steps.push(screenIntroB);
+  orderB.forEach((a, k) => S.steps.push(() => screenTrial(2, a, k + 1)));
+  S.steps.push(screenDone);
+  S.i = 0; next();
+}
+
+function screenConsent() {
+  const cb = el('input', { type: 'checkbox' });
+  const err = el('div', { class: 'error' });
+  render(
+    el('h1', {}, t('consentTitle')),
+    el('div', { class: 'consent', html: t('consentBody') }),
+    el('label', { class: 'check' }, cb, el('span', {}, t('agree'))),
+    err,
+    el('div', { class: 'actions' }, el('button', { class: 'primary', onclick: () => { if (!cb.checked) { err.textContent = t('needConsent'); return; } next(); } }, t('next')))
+  );
+}
+
+function screenInfo() {
+  const f = {
+    age: el('input', { type: 'number', min: '10', max: '100' }),
+    gender: el('select', {}, el('option', { value: '' }, '—'), t('genderOpts').map(o => el('option', { value: o }, o))),
+    region: el('input', { type: 'text' }),
+    dialect: el('input', { type: 'text' }),
+    otherLangs: el('input', { type: 'text' }),
+    japanStay: el('input', { type: 'text' }),
+  };
+  const err = el('div', { class: 'error' });
+  const btn = el('button', { class: 'primary' }, t('next'));
+  const fields = ['age', 'gender', 'region', 'dialect', 'otherLangs'];
+  if (S.lang !== 'ja') fields.push('japanStay');
+  btn.onclick = async () => {
+    if (!f.age.value) { err.textContent = t('needAge'); return; }
+    btn.disabled = true; err.textContent = t('saving');
+    try {
+      await call('saveParticipant', {
+        pid: S.pid, lang: S.lang, consent: true, ua: navigator.userAgent,
+        age: f.age.value, gender: f.gender.value, region: f.region.value, dialect: f.dialect.value,
+        otherLangs: f.otherLangs.value, japanStay: S.lang === 'ja' ? '' : f.japanStay.value,
+      });
+      next();
+    } catch (e) { err.textContent = t('saveError'); btn.disabled = false; }
+  };
+  render(el('h1', {}, t('infoTitle')), fields.map(k => [el('label', {}, t(k)), f[k]]), err, el('div', { class: 'actions' }, btn));
+}
+
+async function screenMic() {
+  render(el('p', {}, t('loading')));
+  await ensureMic();
+  const rec = recorder();
+  render(el('h1', {}, t('micTitle')), el('p', {}, t('micBody')), rec.node,
+    el('div', { class: 'actions' }, el('button', { class: 'primary', onclick: next }, t('next'))));
+}
+
+function screenIntroA() {
+  render(el('h1', {}, t('aTitle')), el('p', {}, t('aBody')),
+    el('div', { class: 'actions' }, el('button', { class: 'primary', onclick: next }, t('start'))));
+}
+
+function screenIntroB() {
+  ANIMALS.forEach(a => { if (!S.stimCache[a.file]) { const au = new Audio('sounds/' + a.file); au.preload = 'auto'; S.stimCache[a.file] = au; } });
+  render(el('h1', {}, t('bTitle')), el('p', {}, t('bBody')),
+    el('div', { class: 'actions' }, el('button', { class: 'primary', onclick: next }, t('start'))));
+}
+
+async function screenTrial(part, animal, n) {
+  const name = animal.name[S.lang];
+  const total = ANIMALS.length;
+  const text = el('input', { type: 'text' });
+  const rec = recorder();
+  const err = el('div', { class: 'error' });
+  let plays = 0;
+  const top = [el('div', { class: 'note' }, t(part === 1 ? 'aTitle' : 'bTitle')), ...progressBar(n, total), el('div', { class: 'animal' }, name)];
+
+  let stimNode = [];
+  if (part === 2) {
+    const player = el('audio', { preload: 'auto', src: 'sounds/' + animal.file });
+    player.addEventListener('play', () => { plays++; });
+    const playBtn = el('button', { type: 'button', onclick: () => { player.currentTime = 0; player.play(); } }, t('play'));
+    stimNode = [el('div', { class: 'row' }, playBtn), player];
+  }
+
+  const isLast = part === 2 && n === total;
+  const btn = el('button', { class: 'primary' }, isLast ? t('finish') : t('next'));
+  btn.onclick = async () => {
+    if (part === 2 && plays === 0) { err.textContent = t('needPlay'); return; }
+    if (!text.value.trim()) { err.textContent = t('needText'); return; }
+    if (!rec.blob) { err.textContent = t('needAudio'); return; }
+    btn.disabled = true; err.textContent = t('saving');
+    try {
+      await call('saveTrial', {
+        pid: S.pid, lang: S.lang, part, order: n, animal: animal.id, text: text.value.trim(),
+        audioBase64: await blobToBase64(rec.blob), mime: rec.blob.type || 'audio/webm', playCount: plays,
+      });
+      next();
+    } catch (e) { err.textContent = t('saveError'); btn.disabled = false; }
+  };
+
+  render(...top,
+    el('p', {}, part === 1 ? t('aPrompt')(name) : t('bPrompt')(name)),
+    ...stimNode,
+    el('label', {}, t('typeLabel')), text,
+    el('label', {}, t('sayLabel')), rec.node,
+    err,
+    el('div', { class: 'actions' }, btn));
+}
+
+function screenDone() {
+  if (S.stream) S.stream.getTracks().forEach(tr => tr.stop());
+  render(el('h1', {}, t('doneTitle')), el('p', { html: t('doneBody')(S.pid) }));
+}
+
+screenLang();
+</script>
+</body>
+</html>
