@@ -14,7 +14,7 @@
   .bar { height: 6px; background: #e6e3da; border-radius: 3px; margin-bottom: 18px; overflow: hidden; }
   .bar > div { height: 100%; background: var(--accent); }
   label { display: block; font-weight: 600; margin: 16px 0 6px; }
-  input[type=text], input[type=number], select { width: 100%; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  input[type=text], input[type=number], input[type=email], select { width: 100%; padding: 10px 12px; font-size: 1rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   button { font: inherit; padding: 12px 20px; border-radius: 10px; border: 1px solid var(--accent); background: #fff; color: var(--accent); cursor: pointer; }
   button.primary { background: var(--accent); color: #fff; }
   button:disabled { opacity: .5; cursor: default; }
@@ -53,7 +53,7 @@ const T = {
     consentBody: `<p>この調査は、動物の鳴き声を表すことば（オノマトペ）が言語によってどう違うかを調べる卒業研究のために行います。</p>
       <p>所要時間は約10分です。調査の中で、あなたの声を録音します。録音と回答は研究の目的にのみ使い、名前など個人が特定できる情報と結びつけて公開することはありません。</p>
       <p>参加は自由です。途中でやめても不利益はありません。回答後に取り消したい場合は、終了画面に表示される参加者IDを添えて下記までご連絡ください。</p>
-      <p>連絡先：【上村亮太郎・早稲田大学政治経済学部４年・kamimura.waseda@gmail.com】</p>`,
+      <p>連絡先：上村亮太郎（音声学ゼミ）kamimura.waseda@gmail.com</p>`,
     agree: '上記の説明を読み、調査への参加と声の録音に同意します。',
     next: '次へ', start: 'はじめる', finish: '送信して終了',
     infoTitle: 'あなたについて',
@@ -61,6 +61,8 @@ const T = {
     region: '出身地（都道府県）', dialect: '話す方言（あれば）',
     otherLangs: '日本語以外に学んだ言語と期間（例：英語 10年）',
     japanStay: '',
+    email: 'メールアドレス（任意）',
+    needEmail: '',
     micTitle: 'マイクの確認',
     micBody: '「録音」を押して何か話し、「停止」を押してください。再生して自分の声が聞こえれば準備完了です。静かな場所で回答してください。',
     rec: '● 録音', stop: '■ 停止', rerec: '● 録音し直す',
@@ -84,8 +86,9 @@ const T = {
     consentTitle: '研究参与邀请',
     consentBody: `<p>本调查用于一项毕业研究，目的是了解表示动物叫声的拟声词在不同语言中有何差异。</p>
       <p>完成调查约需10分钟。调查过程中将录下您的声音。录音和回答仅用于研究，不会与姓名等可识别个人身份的信息一起公开。</p>
+      <p>最先完成全部问题的5名参与者，将通过电子邮件获得500日元的亚马逊礼品卡（Amazon.co.jp）作为谢礼。谢礼已包含一切费用，不另行支付交通费等。中途退出或未完成全部问题时，将无法获得谢礼。您的电子邮箱仅用于发送谢礼和联系，研究结束后将删除。</p>
       <p>参与完全自愿，中途退出不会带来任何不利影响。如回答后希望撤回，请附上结束页面显示的参与者编号，与下方联系人联系。</p>
-      <p>联系方式：【上村亮太郎·早稻田大学政治经济学部四年级·kamimura.waseda@gmail.com】</p>`,
+      <p>联系方式：上村亮太郎（语音学研讨班）kamimura.waseda@gmail.com</p>`,
     agree: '我已阅读上述说明，同意参加调查并录音。',
     next: '下一步', start: '开始', finish: '提交并结束',
     infoTitle: '关于您',
@@ -93,6 +96,8 @@ const T = {
     region: '出生地（省份、城市）', dialect: '母语方言（例：普通话、粤语、闽南语）',
     otherLangs: '除中文外学过的语言及时长（例：英语 10年、日语 2年）',
     japanStay: '在日本居住的时间（例：1年半；没有请填"无"）',
+    email: '电子邮箱（用于发送亚马逊礼品卡）',
+    needEmail: '请填写电子邮箱，以便发送谢礼。',
     micTitle: '麦克风测试',
     micBody: '请点击"录音"说几句话，然后点击"停止"。播放时能听到自己的声音即可。请在安静的地方作答。',
     rec: '● 录音', stop: '■ 停止', rerec: '● 重新录音',
@@ -116,8 +121,9 @@ const T = {
     consentTitle: 'Invitation to take part in a study',
     consentBody: `<p>This survey is part of an undergraduate thesis on how words for animal sounds (onomatopoeia) differ across languages.</p>
       <p>It takes about 10 minutes. Your voice will be recorded during the survey. Recordings and answers will be used for research only and will never be published together with your name or any other identifying information.</p>
+      <p>The first 5 participants to complete all the questions will receive a JPY 500 Amazon gift card (Amazon.co.jp) by email. This covers everything; no travel or other expenses are paid. If you stop partway or do not complete all the questions, you will not receive the gift card. Your email address will be used only to send the gift card and contact you, and will be deleted when the study ends.</p>
       <p>Taking part is voluntary, and you may stop at any time without any disadvantage. If you want to withdraw your answers afterwards, contact the address below with the participant ID shown on the final page.</p>
-      <p>Contact: [Ryotaro Kamimura, 4th-year student, School of Political Science and Economics, Waseda University; kamimura.waseda@gmail.com]</p>`,
+      <p>Contact: Ryotaro Kamimura (Phonetics Seminar), kamimura.waseda@gmail.com</p>`,
     agree: 'I have read the information above and agree to take part and to be recorded.',
     next: 'Next', start: 'Start', finish: 'Submit and finish',
     infoTitle: 'About you',
@@ -125,6 +131,8 @@ const T = {
     region: 'Where you grew up (country, state/region)', dialect: 'Variety of English you speak (e.g. American, British, Australian)',
     otherLangs: 'Other languages you have studied and for how long (e.g. Japanese, 2 years)',
     japanStay: 'How long you have lived in Japan (e.g. 1.5 years; write "none" if never)',
+    email: 'Email address (to send your Amazon gift card)',
+    needEmail: 'Please enter your email address so we can send your gift card.',
     micTitle: 'Microphone check',
     micBody: 'Press "Record", say something, then press "Stop". If you can hear yourself on playback, you are ready. Please answer in a quiet place.',
     rec: '● Record', stop: '■ Stop', rerec: '● Record again',
@@ -289,19 +297,23 @@ function screenInfo() {
     dialect: el('input', { type: 'text' }),
     otherLangs: el('input', { type: 'text' }),
     japanStay: el('input', { type: 'text' }),
+    email: el('input', { type: 'email', autocomplete: 'email' }),
   };
   const err = el('div', { class: 'error' });
   const btn = el('button', { class: 'primary' }, t('next'));
   const fields = ['age', 'gender', 'region', 'dialect', 'otherLangs'];
   if (S.lang !== 'ja') fields.push('japanStay');
+  fields.push('email');
   btn.onclick = async () => {
     if (!f.age.value) { err.textContent = t('needAge'); return; }
+    if (S.lang !== 'ja' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.value.trim())) { err.textContent = t('needEmail'); return; }
     btn.disabled = true; err.textContent = t('saving');
     try {
       await call('saveParticipant', {
         pid: S.pid, lang: S.lang, consent: true, ua: navigator.userAgent,
         age: f.age.value, gender: f.gender.value, region: f.region.value, dialect: f.dialect.value,
         otherLangs: f.otherLangs.value, japanStay: S.lang === 'ja' ? '' : f.japanStay.value,
+        email: f.email.value.trim(),
       });
       next();
     } catch (e) { err.textContent = t('saveError'); btn.disabled = false; }
