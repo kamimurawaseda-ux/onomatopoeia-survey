@@ -27,7 +27,9 @@
   .consent { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fbfaf7; font-size: .95rem; }
   .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
   .animal { font-size: 1.6rem; font-weight: 700; color: var(--accent); margin: 6px 0 4px; }
-  audio { width: 100%; margin-top: 10px; }
+  audio { display: none; }
+  input[type=file] { max-width: 100%; }
+  @media (max-width: 480px) { #app { padding: 12px 10px 40px; } .card { padding: 16px; } button { padding: 12px 14px; } }
 </style>
 </head>
 <body>
@@ -65,7 +67,7 @@ const T = {
     needEmail: '',
     micTitle: 'マイクの確認',
     micBody: '「録音」を押して何か話し、「停止」を押してください。再生して自分の声が聞こえれば準備完了です。静かな場所で回答してください。',
-    rec: '● 録音', stop: '■ 停止', rerec: '● 録音し直す',
+    rec: '● 録音', stop: '■ 停止', rerec: '● 録音し直す', playMine: '▶ 録音を聞く',
     recording: '録音中…（最長15秒）', recDone: '録音できました。再生して確認できます。',
     noMic: 'このブラウザではその場で録音できません。スマートフォンの録音アプリなどで録音し、ファイルを選んでください。',
     aTitle: 'パート1：ことばで答える',
@@ -100,7 +102,7 @@ const T = {
     needEmail: '请填写电子邮箱，以便发送谢礼。',
     micTitle: '麦克风测试',
     micBody: '请点击"录音"说几句话，然后点击"停止"。播放时能听到自己的声音即可。请在安静的地方作答。',
-    rec: '● 录音', stop: '■ 停止', rerec: '● 重新录音',
+    rec: '● 录音', stop: '■ 停止', rerec: '● 重新录音', playMine: '▶ 播放录音',
     recording: '录音中…（最长15秒）', recDone: '录音完成，可以播放确认。',
     noMic: '此浏览器无法直接录音。请用手机录音应用等录好后选择文件上传。',
     aTitle: '第一部分：用词语回答',
@@ -135,7 +137,7 @@ const T = {
     needEmail: 'Please enter your email address so we can send your gift card.',
     micTitle: 'Microphone check',
     micBody: 'Press "Record", say something, then press "Stop". If you can hear yourself on playback, you are ready. Please answer in a quiet place.',
-    rec: '● Record', stop: '■ Stop', rerec: '● Record again',
+    rec: '● Record', stop: '■ Stop', rerec: '● Record again', playMine: '▶ Play my recording',
     recording: 'Recording… (max 15 seconds)', recDone: 'Recorded. You can play it back to check.',
     noMic: 'This browser cannot record directly. Please record with a voice recorder app and choose the file.',
     aTitle: 'Part 1: Answer with words',
@@ -209,9 +211,11 @@ function encodeWav(chunks, rate) {
 function recorder() {
   const st = { blob: null };
   const status = el('div', { class: 'note' });
-  const audio = el('audio', { controls: '' }); audio.hidden = true;
+  const audio = el('audio', { preload: 'auto' });
+  const playBtn = el('button', { type: 'button', onclick: () => { audio.currentTime = 0; audio.play(); } }, t('playMine'));
+  playBtn.hidden = true;
   const box = el('div');
-  const show = b => { st.blob = b; audio.src = URL.createObjectURL(b); audio.hidden = false; };
+  const show = b => { st.blob = b; audio.src = URL.createObjectURL(b); playBtn.hidden = false; };
   if (S.micOk) {
     let rec = null, timer = null;
     const btn = el('button', { type: 'button' }, t('rec'));
@@ -236,11 +240,11 @@ function recorder() {
       timer = setTimeout(stop, MAX_REC_SECONDS * 1000);
       btn.textContent = t('stop'); btn.classList.add('recording'); status.textContent = t('recording');
     };
-    box.append(el('div', { class: 'row' }, btn), status, audio);
+    box.append(el('div', { class: 'row' }, btn, playBtn), status, audio);
   } else {
     const inp = el('input', { type: 'file', accept: 'audio/' + '*', capture: '' });
     inp.onchange = () => { if (inp.files[0]) show(inp.files[0]); };
-    box.append(el('div', { class: 'note' }, t('noMic')), inp, audio);
+    box.append(el('div', { class: 'note' }, t('noMic')), inp, el('div', { class: 'row' }, playBtn), audio);
   }
   st.node = box;
   return st;
